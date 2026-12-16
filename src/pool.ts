@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { logEvent, shortArgv } from "./events.ts";
 import { cmdSsh, cmdUp } from "./sandbox.ts";
 import { type Config, type SlotNumber, slotNameOf } from "./schema.ts";
 import { type HeldLease, poolLockPath, tryAcquireLease } from "./store.ts";
@@ -27,6 +28,22 @@ export function claimPoolSlot(config: Config): ClaimedSlot {
   return { slot: 1, dedicated: false, lease: null };
 }
 
+/** Claims a slot for `argv` and logs the lease; the returned `release` logs how long it was held. */
+function claimLogged(config: Config, argv: string[]): { claimed: ClaimedSlot; release: (code: number | null) => void } {
+  const claimed = claimPoolSlot(config);
+  const { slot, dedicated } = claimed;
+  const start = Date.now();
+  logEvent(config.OSBOX_CACHE_DIR, { kind: "lease", slot, dedicated, argv: shortArgv(argv), cwd: process.cwd() });
+  let released = false;
+  const release = (code: number | null) => {
+    if (released) return;
+    released = true;
+    claimed.lease?.release();
+    logEvent(config.OSBOX_CACHE_DIR, { kind: "release", slot, dedicated, ms: Date.now() - start, code });
+  };
+  return { claimed, release };
+}
+
 export function leaseEnvOf(config: Config, claimed: ClaimedSlot): Record<string, string> {
   return {
     OSBOX_HOST: slotNameOf(config.OSBOX_HOST_PREFIX, claimed.slot),
@@ -37,20 +54,21 @@ export function leaseEnvOf(config: Config, claimed: ClaimedSlot): Record<string,
   };
 }
 
-function attachReleaseSignals(release: () => void): () => void {
+function attachReleaseSignals(release: (code: number | null) => void): () => void {
+  const onExit = (code: number) => release(code);
   const onSigint = () => {
-    release();
+    release(130);
     process.exit(130);
   };
   const onSigterm = () => {
-    release();
+    release(143);
     process.exit(143);
   };
-  process.on("exit", release);
+  process.on("exit", onExit);
   process.on("SIGINT", onSigint);
   process.on("SIGTERM", onSigterm);
   return () => {
-    process.off("exit", release);
+    process.off("exit", onExit);
     process.off("SIGINT", onSigint);
     process.off("SIGTERM", onSigterm);
   };
@@ -58,20 +76,21 @@ function attachReleaseSignals(release: () => void): () => void {
 
 /** Claims a pool slot, runs `argv` with OSBOX_* env vars set, and releases the lease on exit. */
 export function cmdLease(config: Config, argv: string[]): number {
-  const claimed = claimPoolSlot(config);
-  const release = () => claimed.lease?.release();
+  const [bin, ...args] = argv;
+  if (!bin) return 2;
+  const { claimed, release } = claimLogged(config, argv);
   const detach = attachReleaseSignals(release);
+  let code: number | null = null;
   try {
-    const [bin, ...args] = argv;
-    if (!bin) return 2;
     const res = spawnSync(bin, args, {
       stdio: "inherit",
       env: { ...process.env, ...leaseEnvOf(config, claimed) },
     });
-    return res.status ?? 1;
+    code = res.status ?? 1;
+    return code;
   } finally {
     detach();
-    release();
+    release(code);
   }
 }
 
@@ -79,14 +98,15 @@ const shq = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`;
 
 /** Claims a pool slot, wakes/creates it, runs `argv` remotely over SSH (preserving argv boundaries), and releases the lease. */
 export async function cmdExec(config: Config, argv: string[]): Promise<number> {
-  const claimed = claimPoolSlot(config);
-  const release = () => claimed.lease?.release();
+  const { claimed, release } = claimLogged(config, argv);
   const detach = attachReleaseSignals(release);
+  let code: number | null = null;
   try {
     await cmdUp(config, claimed.slot);
-    return cmdSsh(config, claimed.slot, [argv.map(shq).join(" ")]);
+    code = cmdSsh(config, claimed.slot, [argv.map(shq).join(" ")]);
+    return code;
   } finally {
     detach();
-    release();
+    release(code);
   }
 }

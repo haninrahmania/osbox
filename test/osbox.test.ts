@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { claimPoolSlot, leaseEnvOf } from "../src/pool.ts";
+import { logEvent, shortArgv } from "../src/events.ts";
+import { claimPoolSlot, cmdLease, leaseEnvOf } from "../src/pool.ts";
 import { parseCli, parseConfig, resolveApiKey, resolveSshPubKey, slotNameOf } from "../src/schema.ts";
 import {
   listCachedSlots,
@@ -173,5 +174,52 @@ describe("store, leases & pool claiming", () => {
     expect(c4.dedicated).toBe(true);
     c2.lease?.release();
     c4.lease?.release();
+  });
+});
+
+describe("event log", () => {
+  let cacheDir: string;
+  beforeEach(() => {
+    cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "osbox-events-"));
+  });
+  afterEach(() => {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  });
+  const lines = (day: string) =>
+    fs
+      .readFileSync(path.join(cacheDir, "events", `${day}.jsonl`), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+
+  test("appends one line per event to the day's file, and a new day drops files past 30 days", () => {
+    const events = path.join(cacheDir, "events");
+    fs.mkdirSync(events);
+    for (const day of ["2026-11-01", "2026-11-17", "2026-11-18"]) fs.writeFileSync(path.join(events, `${day}.jsonl`), "");
+    logEvent(cacheDir, { kind: "pause", slot: 2, id: "a" }, new Date("2026-12-18T01:00:00Z"));
+    logEvent(cacheDir, { kind: "down", slot: 2, id: "a" }, new Date("2026-12-18T02:00:00Z"));
+    expect(fs.readdirSync(events).sort()).toEqual(["2026-11-18.jsonl", "2026-12-18.jsonl"]);
+    expect(lines("2026-12-18").map((e) => [e.at, e.kind, e.slot])).toEqual([
+      ["2026-12-18T01:00:00.000Z", "pause", 2],
+      ["2026-12-18T02:00:00.000Z", "down", 2],
+    ]);
+  });
+
+  test("an unwritable cache dir doesn't throw", () => {
+    fs.writeFileSync(path.join(cacheDir, "events"), "a file, not a folder");
+    expect(() => logEvent(cacheDir, { kind: "pause", slot: 1, id: "a" })).not.toThrow();
+  });
+
+  test("a lease logs its slot, command and how long it held the slot", () => {
+    const cfg = parseConfig({ OSBOX_CACHE_DIR: cacheDir, OSBOX_MAX_POOL: "2" });
+    expect(cmdLease(cfg, ["/bin/sh", "-c", "exit 3"])).toBe(3);
+    const [lease, release] = lines(new Date().toISOString().slice(0, 10));
+    expect(lease).toMatchObject({ kind: "lease", slot: 1, dedicated: true, argv: ["/bin/sh", "-c", "exit 3"], cwd: process.cwd() });
+    expect(release).toMatchObject({ kind: "release", slot: 1, dedicated: true, code: 3 });
+    expect(release.ms).toBeGreaterThanOrEqual(0);
+  });
+
+  test("long argv words are cut", () => {
+    expect(shortArgv(["sh", "x".repeat(500)])).toEqual(["sh", `${"x".repeat(120)}…`]);
   });
 });

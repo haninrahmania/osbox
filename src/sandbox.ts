@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { Sandbox } from "e2b";
 
+import { logEvent } from "./events.ts";
 import { type Config, type SlotNumber, type SlotTarget, resolveApiKey, slotNameOf } from "./schema.ts";
 import {
   listCachedSlots,
@@ -76,6 +77,7 @@ export async function cmdUp(config: Config, slot: SlotNumber): Promise<void> {
       return;
     }
 
+    const start = Date.now();
     let sbx: Sandbox | null = null;
     if (cached) {
       try {
@@ -87,6 +89,7 @@ export async function cmdUp(config: Config, slot: SlotNumber): Promise<void> {
           slot,
           updatedAt: Date.now(),
         });
+        logEvent(config.OSBOX_CACHE_DIR, { kind: "up", slot, how: "resumed", id: sbx.sandboxId, ms: Date.now() - start });
       } catch {
         sbx = null;
         removeSlotState(config.OSBOX_CACHE_DIR, name);
@@ -107,6 +110,14 @@ export async function cmdUp(config: Config, slot: SlotNumber): Promise<void> {
         host: sbx.getHost(8081),
         slot,
         updatedAt: Date.now(),
+      });
+      logEvent(config.OSBOX_CACHE_DIR, {
+        kind: "up",
+        slot,
+        how: "created",
+        id: sbx.sandboxId,
+        ...(cached ? { replaced: cached.id } : {}),
+        ms: Date.now() - start,
       });
     }
 
@@ -141,6 +152,7 @@ export async function cmdDown(config: Config, target: SlotTarget): Promise<void>
       await Sandbox.kill(cached.id).catch(() => {});
       killedIds.add(cached.id);
       process.stderr.write(`killed ${name} (${cached.id})\n`);
+      logEvent(config.OSBOX_CACHE_DIR, { kind: "down", slot, id: cached.id });
     } else if (target.kind === "slot") {
       process.stderr.write(`${name}: not cached\n`);
     }
@@ -172,6 +184,7 @@ export async function cmdPause(config: Config, target: SlotTarget): Promise<void
       const sbx = await Sandbox.connect(cached.id);
       await sbx.betaPause();
       process.stderr.write(`paused ${name} (${cached.id})\n`);
+      logEvent(config.OSBOX_CACHE_DIR, { kind: "pause", slot, id: cached.id });
     } catch (err) {
       process.stderr.write(`pause ${name}: ${(err as Error).message}\n`);
     }
