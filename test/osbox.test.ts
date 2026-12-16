@@ -20,10 +20,10 @@ describe("schema & config parsing", () => {
   test("parses defaults cleanly", () => {
     const cfg = parseConfig({});
     expect(cfg.E2B_DOMAIN).toBe("sandbox.openscale.so");
-    expect(cfg.OSBOX_TEMPLATE).toBe("proctor-ci");
+    expect(cfg.OSBOX_TEMPLATE).toBe("osbox");
     expect(cfg.OSBOX_IDLE_MS).toBe(300_000);
     expect(cfg.OSBOX_MAX_POOL).toBe(4);
-    expect(cfg.OSBOX_HOST_PREFIX).toBe("os-ci");
+    expect(cfg.OSBOX_HOST_PREFIX).toBe("osbox");
   });
 
   test("rejects invalid env values with clear error messages", () => {
@@ -34,25 +34,25 @@ describe("schema & config parsing", () => {
   });
 
   test("parses CLI commands into a discriminated union", () => {
-    expect(parseCli([], "os-ci")).toEqual({ kind: "status" });
-    expect(parseCli(["up"], "os-ci")).toEqual({ kind: "up", slot: 1 });
-    expect(parseCli(["up", "3"], "os-ci")).toEqual({ kind: "up", slot: 3 });
-    expect(parseCli(["up", "os-ci-2"], "os-ci")).toEqual({ kind: "up", slot: 2 });
-    expect(parseCli(["down", "all"], "os-ci")).toEqual({ kind: "down", target: { kind: "all" } });
-    expect(parseCli(["down", "2"], "os-ci")).toEqual({ kind: "down", target: { kind: "slot", slot: 2 } });
-    expect(parseCli(["pause"], "os-ci")).toEqual({ kind: "pause", target: { kind: "all" } });
-    expect(parseCli(["ssh", "2", "uptime"], "os-ci")).toEqual({ kind: "ssh", slot: 2, args: ["uptime"] });
-    expect(parseCli(["ssh", "uptime"], "os-ci")).toEqual({ kind: "ssh", slot: 1, args: ["uptime"] });
-    expect(parseCli(["lease", "--", "echo", "hi"], "os-ci")).toEqual({ kind: "lease", argv: ["echo", "hi"] });
-    expect(parseCli(["exec", "--", "uname", "-a"], "os-ci")).toEqual({ kind: "exec", argv: ["uname", "-a"] });
-    expect(parseCli(["route", "os-ci-1"], "os-ci")).toEqual({ kind: "route", target: "os-ci-1" });
-    expect(parseCli(["rebuild-template"], "os-ci")).toEqual({ kind: "rebuild-template" });
+    expect(parseCli([], "osbox")).toEqual({ kind: "status" });
+    expect(parseCli(["up"], "osbox")).toEqual({ kind: "up", slot: 1 });
+    expect(parseCli(["up", "3"], "osbox")).toEqual({ kind: "up", slot: 3 });
+    expect(parseCli(["up", "osbox-2"], "osbox")).toEqual({ kind: "up", slot: 2 });
+    expect(parseCli(["down", "all"], "osbox")).toEqual({ kind: "down", target: { kind: "all" } });
+    expect(parseCli(["down", "2"], "osbox")).toEqual({ kind: "down", target: { kind: "slot", slot: 2 } });
+    expect(parseCli(["pause"], "osbox")).toEqual({ kind: "pause", target: { kind: "all" } });
+    expect(parseCli(["ssh", "2", "uptime"], "osbox")).toEqual({ kind: "ssh", slot: 2, args: ["uptime"] });
+    expect(parseCli(["ssh", "uptime"], "osbox")).toEqual({ kind: "ssh", slot: 1, args: ["uptime"] });
+    expect(parseCli(["lease", "--", "echo", "hi"], "osbox")).toEqual({ kind: "lease", argv: ["echo", "hi"] });
+    expect(parseCli(["exec", "--", "uname", "-a"], "osbox")).toEqual({ kind: "exec", argv: ["uname", "-a"] });
+    expect(parseCli(["route", "osbox-1"], "osbox")).toEqual({ kind: "route", target: "osbox-1" });
+    expect(parseCli(["rebuild-template"], "osbox")).toEqual({ kind: "rebuild-template" });
 
-    expect(() => parseCli(["up", "99"], "os-ci")).toThrow(/invalid slot/);
-    expect(() => parseCli(["lease"], "os-ci")).toThrow(/lease requires/);
-    expect(() => parseCli(["exec", "--"], "os-ci")).toThrow(/exec requires/);
-    expect(() => parseCli(["route"], "os-ci")).toThrow(/route requires/);
-    expect(() => parseCli(["bogus"], "os-ci")).toThrow(/unknown command/);
+    expect(() => parseCli(["up", "99"], "osbox")).toThrow(/invalid slot/);
+    expect(() => parseCli(["lease"], "osbox")).toThrow(/lease requires/);
+    expect(() => parseCli(["exec", "--"], "osbox")).toThrow(/exec requires/);
+    expect(() => parseCli(["route"], "osbox")).toThrow(/route requires/);
+    expect(() => parseCli(["bogus"], "osbox")).toThrow(/unknown command/);
   });
 });
 
@@ -79,10 +79,10 @@ describe("store, leases & pool claiming", () => {
   });
 
   test("reads/writes slot state atomically and ignores corrupt JSON", () => {
-    const name = slotNameOf("os-ci", 2);
+    const name = slotNameOf("osbox", 2);
     writeSlotState(tmpDir, name, { id: "sbx-1", host: "8081-sbx-1.sandbox.openscale.so", slot: 2, updatedAt: 123 });
     expect(readSlotState(tmpDir, name)?.id).toBe("sbx-1");
-    expect(listCachedSlots(tmpDir, "os-ci")).toEqual([2]);
+    expect(listCachedSlots(tmpDir, "osbox")).toEqual([2]);
     expect(resolveWsTarget(name, tmpDir)).toBe("wss://8081-sbx-1.sandbox.openscale.so");
     expect(resolveWsTarget("wss://direct.example", tmpDir)).toBe("wss://direct.example");
 
@@ -91,7 +91,7 @@ describe("store, leases & pool claiming", () => {
     expect(() => resolveWsTarget(name, tmpDir)).toThrow(/no valid cached host/);
 
     removeSlotState(tmpDir, name);
-    expect(listCachedSlots(tmpDir, "os-ci")).toEqual([]);
+    expect(listCachedSlots(tmpDir, "osbox")).toEqual([]);
   });
 
   test("leases enforce exclusion, reap dead PIDs, and never clobber another nonce", () => {
@@ -139,9 +139,9 @@ describe("store, leases & pool claiming", () => {
     expect(c1.slot).toBe(1);
     expect(c1.dedicated).toBe(true);
     expect(leaseEnvOf(cfg, c1)).toMatchObject({
-      OSBOX_HOST: "os-ci-1",
+      OSBOX_HOST: "osbox-1",
       OSBOX_SLOT: "1",
-      OSBOX_POOL: "os-ci",
+      OSBOX_POOL: "osbox",
       OSBOX_DEDICATED: "1",
     });
     expect(c2.slot).toBe(2);

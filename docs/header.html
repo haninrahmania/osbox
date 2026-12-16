@@ -1,0 +1,93 @@
+<!doctype html>
+<!-- Source for header.png: screenshot at 1280x440, 2x scale. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Stack+Sans+Notch:wght@300..600&family=Geist+Mono:wght@400..600&family=Inter:wght@400..600&display=block">
+<style>
+  :root {
+    --page: #08090b;
+    --bg: #121212;
+    --surface: #1a1a1a;
+    --surface-2: #222;
+    --well: #0c0c0c;
+    --border: #ffffff14;
+    --border-strong: #ffffff29;
+    --fg: #ededed;
+    --muted: #ffffff80;
+    --faint: #ffffff4d;
+    --green: #34e3a0;
+    --display: "Stack Sans Notch", "Inter", sans-serif;
+    --mono: "Geist Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 440px; background: var(--bg); color: var(--fg); overflow: hidden; }
+  body { position: relative; font-family: "Inter", sans-serif; -webkit-font-smoothing: antialiased; }
+
+  .glow { position: absolute; left: 330px; top: -120px; width: 620px; height: 220px; border-radius: 50%;
+    background: radial-gradient(closest-side, #c08a2a55, #3a6b3a22 60%, transparent); filter: blur(30px); }
+  .noise { position: absolute; font: 11px/14px var(--mono); color: #ffffff12; white-space: pre; letter-spacing: 2px; }
+
+  .frame { position: absolute; inset: 28px 40px; border: 1px solid var(--border); }
+  .corner { position: absolute; width: 8px; height: 8px; border-color: var(--fg); border-style: solid; }
+  .tl { left: -1px; top: -1px; border-width: 1px 0 0 1px; } .tr { right: -1px; top: -1px; border-width: 1px 1px 0 0; }
+  .bl { left: -1px; bottom: -1px; border-width: 0 0 1px 1px; } .br { right: -1px; bottom: -1px; border-width: 0 1px 1px 0; }
+
+  .copy { position: absolute; left: 88px; top: 104px; }
+  .eyebrow { font: 500 13px var(--mono); letter-spacing: .08em; color: var(--fg); margin-bottom: 26px; }
+  h1 { font: 400 54px/1.06 var(--display); letter-spacing: -.035em; }
+  h1 .dim { color: #ffffff6b; }
+  .cmd { margin-top: 34px; display: inline-flex; gap: 12px; align-items: center; position: relative;
+    padding: 11px 18px; background: var(--surface); border: 1px solid var(--border); font: 14px var(--mono); color: var(--fg); }
+  .cmd .p { color: var(--green); }
+
+  .rack { position: absolute; right: 88px; top: 74px; width: 400px; border: 1px solid var(--border-strong); background: var(--bg); }
+  .rack-head { border-bottom: 1px solid var(--border-strong); padding: 9px 0; text-align: center;
+    font: 500 12px var(--mono); letter-spacing: .1em; color: var(--fg); }
+  .well { margin: 18px; padding: 14px; background: var(--surface); display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .blade { height: 150px; background: linear-gradient(#262626, #1c1c1c); border: 1px solid #ffffff0f;
+    box-shadow: 0 1px 0 #00000080, inset 0 1px 0 #ffffff0a; display: flex; flex-direction: column; align-items: center; padding-top: 12px; gap: 6px; }
+  .led { width: 16px; height: 4px; border-radius: 1px; background: #ffffff1f; margin-bottom: 8px; }
+  .on .led { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .on { border-color: #34e3a040; }
+  .vent { width: 60%; height: 2px; background: #00000099; box-shadow: 0 1px 0 #ffffff0a; }
+  .foot { width: 60%; height: 4px; background: #ffffff26; margin-top: auto; margin-bottom: 10px; }
+  .labels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: -6px 32px 16px; font: 11px var(--mono); text-align: center; color: var(--muted); }
+  .labels b { display: block; font-weight: 500; color: var(--fg); margin-bottom: 2px; }
+  .labels .awake { color: var(--green); }
+</style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div class="noise" style="left:52px;top:362px">=  .:  x  ;  8  .
+ +  :. =  X  ;:  .
+.  8  ;  =x  :  +</div>
+  <div class="noise" style="left:640px;top:330px">.  ;  X: =  +  .
+ 8 . ;  = x  :.
+=  +  ;  .  8  X</div>
+
+  <div class="frame"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i></div>
+
+  <div class="copy">
+    <div class="eyebrow">// OSBOX //</div>
+    <h1><span class="dim">Pooled</span> SSH devboxes.<br><span class="dim">Asleep until</span> you need one.</h1>
+    <div class="cmd"><span class="p">$</span> osbox exec -- bun test</div>
+  </div>
+
+  <div class="rack">
+    <div class="rack-head">**&nbsp; POOL · 4 &nbsp;**</div>
+    <div class="well">
+      <div class="blade on"><i class="led"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="foot"></i></div>
+      <div class="blade"><i class="led"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="foot"></i></div>
+      <div class="blade"><i class="led"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="foot"></i></div>
+      <div class="blade"><i class="led"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="vent"></i><i class="foot"></i></div>
+    </div>
+    <div class="labels">
+      <span><b>osbox-1</b><span class="awake">awake</span></span>
+      <span><b>osbox-2</b>paused</span>
+      <span><b>osbox-3</b>paused</span>
+      <span><b>osbox-4</b>paused</span>
+    </div>
+  </div>
+</body>
+</html>

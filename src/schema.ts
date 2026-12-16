@@ -38,13 +38,13 @@ const EnvSchema = v.object({
   E2B_DOMAIN: v.optional(NonEmpty, "sandbox.openscale.so"),
   E2B_API_KEY: v.optional(NonEmpty),
   OSBOX_KEY_FILE: v.optional(NonEmpty, path.join(os.homedir(), ".config/openscale/api-key")),
-  OSBOX_TEMPLATE: v.optional(NonEmpty, "proctor-ci"),
+  OSBOX_TEMPLATE: v.optional(NonEmpty, "osbox"),
   OSBOX_IDLE_MS: v.optional(PositiveInt(30_000, 24 * 3600_000, "milliseconds between 30000 and 86400000"), "300000"),
   OSBOX_MAX_POOL: v.optional(PositiveInt(1, 32, "a pool size from 1 to 32"), "4"),
-  OSBOX_HOST_PREFIX: v.optional(HostPrefix, "os-ci"),
+  OSBOX_HOST_PREFIX: v.optional(HostPrefix, "osbox"),
   OSBOX_CACHE_DIR: v.optional(
     NonEmpty,
-    path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "openscale-box"),
+    path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "osbox"),
   ),
   /** Optional SSH ControlPath pattern to close on sandbox recreate/down (e.g. /tmp/ssh-%C). */
   OSBOX_SSH_MUX_PATH: v.optional(NonEmpty),

@@ -1,4 +1,4 @@
-// Rebuilds the E2B / OpenScale `proctor-ci` template (8 vCPU / 16 GB, node 24, bun 1.4.5,
+// Rebuilds the E2B / OpenScale `osbox` template (8 vCPU / 16 GB, node 24, bun 1.4.5,
 // Playwright 1.65 Chromium, sshd + websocat).
 import fs from "node:fs";
 import os from "node:os";
@@ -12,7 +12,7 @@ export async function rebuildTemplate(config: Config): Promise<void> {
   process.env.E2B_DOMAIN = config.E2B_DOMAIN;
   process.env.E2B_API_KEY = resolveApiKey(config);
 
-  const pubKeyPath = process.env.OSBOX_SSH_PUBKEY || path.join(os.homedir(), ".ssh/ci_box.pub");
+  const pubKeyPath = process.env.OSBOX_SSH_PUBKEY || path.join(os.homedir(), ".ssh/osbox.pub");
   const pubKey = fs.readFileSync(pubKeyPath, "utf8").trim();
   if (!pubKey) throw new Error(`empty SSH public key at ${pubKeyPath}`);
 

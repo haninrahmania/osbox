@@ -1,0 +1,108 @@
+<p align="center"><img src="docs/header.png" alt="osbox: pooled SSH devboxes that sleep until you need one" width="100%"></p>
+
+osbox gives you a small pool of SSH devboxes on any E2B-compatible sandbox provider ([OpenScale](https://openscale.so/sandboxes), [E2B](https://e2b.dev)). A box pauses after 5 idle minutes and wakes on the next SSH connection, so on OpenScale a paused box costs nothing.
+
+It doesn't know who's calling it. A test runner, an agent or a shell script can claim a box from the pool, use it over plain `ssh`, and hand it back.
+
+```sh
+osbox exec -- bun test        # claim a free box, wake it, run the command there, release it
+ssh osbox-1                   # or just ssh in; a paused box resumes on connect
+```
+
+## Install
+
+Needs Node 22.18 or newer (osbox runs its TypeScript directly) and [Bun](https://bun.sh) for the install.
+
+```sh
+git clone <repo-url> osbox && cd osbox
+bun install
+ln -s "$PWD/bin/osbox" ~/.local/bin/osbox
+```
+
+Get an API key from your provider's dashboard and put it in `E2B_API_KEY` or in `~/.config/openscale/api-key`. For E2B itself, also set `E2B_DOMAIN=e2b.app`.
+
+## Setup
+
+1. Build the sandbox template on your provider once. It's Ubuntu 24.04 with Node 24, Bun, Playwright's Chromium, `sshd` and `websocat`, sized at 8 vCPU and 16 GB. Your SSH public key goes in at build time, from `OSBOX_SSH_PUBKEY` or `~/.ssh/osbox.pub`.
+
+   ```sh
+   ssh-keygen -t ed25519 -N '' -f ~/.ssh/osbox   # if you don't have one yet
+   osbox rebuild-template
+   ```
+
+2. Add the pool to `~/.ssh/config`. SSH goes through `osbox route`, which tunnels it over the sandbox's WebSocket port.
+
+   ```sshconfig
+   Host osbox-*
+     User user
+     IdentityFile ~/.ssh/osbox
+     IdentitiesOnly yes
+     StrictHostKeyChecking accept-new
+     UserKnownHostsFile ~/.cache/osbox/known_hosts
+     ProxyCommand ~/.local/bin/osbox route %n
+     ServerAliveInterval 15
+   ```
+
+3. Start the first box and check it answers:
+
+   ```sh
+   osbox up && ssh osbox-1 uname -a
+   ```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `osbox up [slot]` | Wakes the box in that slot, or creates it from the template. Defaults to slot 1. |
+| `osbox exec -- <cmd...>` | Claims a free slot, wakes it, runs the command over SSH, then releases the slot. |
+| `osbox lease -- <cmd...>` | Claims a free slot and runs the command **locally** with `OSBOX_*` set, for callers that do their own SSH. |
+| `osbox ssh [slot] [cmd...]` | `ssh` into a slot. |
+| `osbox pause [slot\|all]` | Pauses now instead of waiting for the idle timeout. |
+| `osbox down [slot\|all]` | Kills the sandbox. `all` also kills any sandbox osbox started but lost track of. |
+| `osbox status` | Lists the pool's sandboxes and their state. |
+| `osbox rebuild-template` | Rebuilds the template. |
+
+A slot is `1` to `32`, or its host name (`osbox-3`).
+
+## Pooling from your own tool
+
+`osbox lease` is the primitive. It locks the first free slot, runs your command with these set, and unlocks the slot when the command exits, even on Ctrl-C:
+
+| Variable | Example | Meaning |
+|---|---|---|
+| `OSBOX_HOST` | `osbox-2` | SSH host of the slot you got |
+| `OSBOX_SLOT` | `2` | Slot number |
+| `OSBOX_POOL` | `osbox` | Host prefix shared by the whole pool |
+| `OSBOX_WAKE` | `osbox up 2` | Run this to make sure the box is awake |
+| `OSBOX_DEDICATED` | `1` | `0` when every slot was taken and you're sharing slot 1 |
+
+```sh
+osbox lease -- sh -c '$OSBOX_WAKE && rsync -a ./ "$OSBOX_HOST:work/" && ssh "$OSBOX_HOST" "cd work && make test"'
+```
+
+When all `OSBOX_MAX_POOL` slots are held, a new lease doesn't wait. It shares slot 1 with `OSBOX_DEDICATED=0`, so your tool can decide whether to queue there.
+
+## Configuration
+
+| Variable | Default |
+|---|---|
+| `E2B_DOMAIN` | `sandbox.openscale.so` |
+| `E2B_API_KEY` | read from `OSBOX_KEY_FILE` |
+| `OSBOX_KEY_FILE` | `~/.config/openscale/api-key` |
+| `OSBOX_TEMPLATE` | `osbox` |
+| `OSBOX_HOST_PREFIX` | `osbox` |
+| `OSBOX_MAX_POOL` | `4` (1 to 32) |
+| `OSBOX_IDLE_MS` | `300000` (5 min before a box pauses) |
+| `OSBOX_CACHE_DIR` | `~/.cache/osbox` |
+| `OSBOX_SSH_MUX_PATH` | unset. Set it to your SSH `ControlPath` so osbox closes stale shared connections when a box is recreated |
+
+## Development
+
+```sh
+bun test
+bun run typecheck   # tsrs, the Rust port of tsc
+```
+
+## License
+
+MIT
