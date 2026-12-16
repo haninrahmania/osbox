@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { claimPoolSlot, leaseEnvOf } from "../src/pool.ts";
-import { parseCli, parseConfig, resolveApiKey, slotNameOf } from "../src/schema.ts";
+import { parseCli, parseConfig, resolveApiKey, resolveSshPubKey, slotNameOf } from "../src/schema.ts";
 import {
   listCachedSlots,
   readSlotState,
@@ -76,6 +76,15 @@ describe("store, leases & pool claiming", () => {
     fs.writeFileSync(keyFile, "   \n");
     expect(() => resolveApiKey(parseConfig({ OSBOX_KEY_FILE: keyFile }))).toThrow(/empty/);
     expect(() => resolveApiKey(parseConfig({ OSBOX_KEY_FILE: path.join(tmpDir, "nope") }))).toThrow(/could not read/);
+  });
+
+  test("reads the SSH public key and rejects empty/missing", () => {
+    const pubFile = path.join(tmpDir, "id.pub");
+    fs.writeFileSync(pubFile, "ssh-ed25519 AAAA test\n");
+    expect(resolveSshPubKey(parseConfig({ OSBOX_SSH_PUBKEY: pubFile }))).toBe("ssh-ed25519 AAAA test");
+    fs.writeFileSync(pubFile, "  \n");
+    expect(() => resolveSshPubKey(parseConfig({ OSBOX_SSH_PUBKEY: pubFile }))).toThrow(/empty/);
+    expect(() => resolveSshPubKey(parseConfig({ OSBOX_SSH_PUBKEY: path.join(tmpDir, "nope") }))).toThrow(/could not read OSBOX_SSH_PUBKEY/);
   });
 
   test("reads/writes slot state atomically and ignores corrupt JSON", () => {

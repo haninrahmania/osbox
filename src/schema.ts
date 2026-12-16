@@ -46,6 +46,8 @@ const EnvSchema = v.object({
     NonEmpty,
     path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "osbox"),
   ),
+  /** Public key baked into the template's authorized_keys by `rebuild-template`. */
+  OSBOX_SSH_PUBKEY: v.optional(NonEmpty, path.join(os.homedir(), ".ssh/osbox.pub")),
   /** Optional SSH ControlPath pattern to close on sandbox recreate/down (e.g. /tmp/ssh-%C). */
   OSBOX_SSH_MUX_PATH: v.optional(NonEmpty),
 });
@@ -74,16 +76,23 @@ export function parseConfig(env: NodeJS.ProcessEnv = process.env): Config {
 /** Reads and validates the API key from config.E2B_API_KEY or config.OSBOX_KEY_FILE. */
 export function resolveApiKey(config: Config): string {
   if (config.E2B_API_KEY) return config.E2B_API_KEY;
+  return readNonEmpty(config.OSBOX_KEY_FILE, "API key", "missing E2B_API_KEY and could not read");
+}
+
+/** Reads the SSH public key at config.OSBOX_SSH_PUBKEY; only `rebuild-template` needs it. */
+export function resolveSshPubKey(config: Config): string {
+  return readNonEmpty(config.OSBOX_SSH_PUBKEY, "SSH public key", "could not read OSBOX_SSH_PUBKEY");
+}
+
+function readNonEmpty(file: string, what: string, readError: string): string {
   let content: string;
   try {
-    content = fs.readFileSync(config.OSBOX_KEY_FILE, "utf8");
+    content = fs.readFileSync(file, "utf8");
   } catch (err) {
-    throw new Error(`missing E2B_API_KEY and could not read ${config.OSBOX_KEY_FILE}: ${(err as Error).message}`);
+    throw new Error(`${readError} ${file}: ${(err as Error).message}`);
   }
   const parsed = v.safeParse(NonEmpty, content);
-  if (!parsed.success) {
-    throw new Error(`API key in ${config.OSBOX_KEY_FILE} is empty`);
-  }
+  if (!parsed.success) throw new Error(`${what} in ${file} is empty`);
   return parsed.output;
 }
 

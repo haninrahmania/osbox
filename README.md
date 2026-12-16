@@ -94,6 +94,7 @@ When all `OSBOX_MAX_POOL` slots are held, a new lease doesn't wait. It shares sl
 | `OSBOX_MAX_POOL` | `4` (1 to 32) |
 | `OSBOX_IDLE_MS` | `300000` (5 min before a box pauses) |
 | `OSBOX_CACHE_DIR` | `~/.cache/osbox` |
+| `OSBOX_SSH_PUBKEY` | `~/.ssh/osbox.pub`, baked into the template by `rebuild-template` |
 | `OSBOX_SSH_MUX_PATH` | unset. Set it to your SSH `ControlPath` so osbox closes stale shared connections when a box is recreated |
 
 ## Development
