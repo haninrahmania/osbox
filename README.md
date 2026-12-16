@@ -82,6 +82,18 @@ osbox lease -- sh -c '$OSBOX_WAKE && rsync -a ./ "$OSBOX_HOST:work/" && ssh "$OS
 
 When all `OSBOX_MAX_POOL` slots are held, a new lease doesn't wait. It shares slot 1 with `OSBOX_DEDICATED=0`, so your tool can decide whether to queue there.
 
+## Event log
+
+osbox writes one JSON line per pool or sandbox change to `$OSBOX_CACHE_DIR/events/<UTC day>.jsonl` and keeps 30 days:
+
+- `lease` and `release`: the slot, whether the caller got it to itself, the command and folder, and on release how long it held the slot and its exit code.
+- `up`: a slot's sandbox was `resumed`, or `created`, with the id of the sandbox it `replaced`. Wakes of a box that already answers SSH aren't logged.
+- `down` and `pause` from those commands. A pause the provider does on its own after `OSBOX_IDLE_MS` isn't logged, because osbox never sees it.
+
+```sh
+jq -c 'select(.kind == "up")' ~/.cache/osbox/events/*.jsonl   # when each box was resumed or replaced
+```
+
 ## Configuration
 
 | Variable | Default |
