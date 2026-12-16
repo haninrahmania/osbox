@@ -1,0 +1,10 @@
+#!/bin/sh
+# osbox — pooled auto-sleeping SSH devboxes on E2B-compatible sandboxes (OpenScale, E2B).
+set -eu
+ROOT="$(cd "$(dirname "$(readlink "$0" 2>/dev/null || echo "$0")")/.." && pwd)"
+export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${TMPDIR:-/tmp}/node-compile-cache}"
+if [ "${1:-}" = "route" ]; then
+  shift
+  exec node "$ROOT/src/ws-proxy.ts" "$@"
+fi
+exec node "$ROOT/src/osbox.ts" "$@"

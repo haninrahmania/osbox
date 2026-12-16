@@ -1,0 +1,170 @@
+// Single source of truth for every external boundary: env config, on-disk JSON state,
+// pool slot leases, and CLI commands. Everything is parsed once at the boundary into
+// typed values; downstream modules never re-parse strings or default missing fields.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import * as v from "valibot";
+
+const NonEmpty = v.pipe(v.string(), v.trim(), v.minLength(1, "a non-empty string"));
+
+const PositiveInt = (min: number, max: number, label: string) =>
+  v.pipe(
+    v.string(),
+    v.regex(/^\d{1,12}$/, label),
+    v.transform(Number),
+    v.integer(label),
+    v.minValue(min, label),
+    v.maxValue(max, label),
+  );
+
+export const SlotNumber = v.pipe(
+  v.number(),
+  v.integer("a whole slot number"),
+  v.minValue(1, "at least 1"),
+  v.maxValue(32, "at most 32"),
+);
+export type SlotNumber = v.InferOutput<typeof SlotNumber>;
+
+export const SlotInput = PositiveInt(1, 32, "a slot number from 1 to 32");
+
+const HostPrefix = v.pipe(
+  v.string(),
+  v.regex(/^[a-z0-9][a-z0-9-]{0,31}$/, "a lowercase hostname prefix (a-z, 0-9, -)"),
+);
+
+const EnvSchema = v.object({
+  E2B_DOMAIN: v.optional(NonEmpty, "sandbox.openscale.so"),
+  E2B_API_KEY: v.optional(NonEmpty),
+  OSBOX_KEY_FILE: v.optional(NonEmpty, path.join(os.homedir(), ".config/openscale/api-key")),
+  OSBOX_TEMPLATE: v.optional(NonEmpty, "proctor-ci"),
+  OSBOX_IDLE_MS: v.optional(PositiveInt(30_000, 24 * 3600_000, "milliseconds between 30000 and 86400000"), "300000"),
+  OSBOX_MAX_POOL: v.optional(PositiveInt(1, 32, "a pool size from 1 to 32"), "4"),
+  OSBOX_HOST_PREFIX: v.optional(HostPrefix, "os-ci"),
+  OSBOX_CACHE_DIR: v.optional(
+    NonEmpty,
+    path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "openscale-box"),
+  ),
+  OSBOX_REMOTE_GIT: v.optional(NonEmpty, path.join(os.homedir(), "Developer/summon/proctor/scripts/remote-git")),
+});
+
+export type Config = v.InferOutput<typeof EnvSchema>;
+type EnvKey = keyof v.InferInput<typeof EnvSchema>;
+
+export function parseConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const raw: Partial<Record<EnvKey, string>> = {};
+  for (const key of Object.keys(EnvSchema.entries) as EnvKey[]) {
+    const val = env[key];
+    if (val) raw[key] = val;
+  }
+  // Support PROCTOR_OPENSCALE_MAX_POOL as an alias when OSBOX_MAX_POOL is unset.
+  if (!raw.OSBOX_MAX_POOL && env.PROCTOR_OPENSCALE_MAX_POOL) {
+    raw.OSBOX_MAX_POOL = env.PROCTOR_OPENSCALE_MAX_POOL;
+  }
+  const result = v.safeParse(EnvSchema, raw);
+  if (result.success) return result.output;
+  throw new Error(
+    result.issues
+      .map((i) => {
+        const key = i.path?.[0]?.key as EnvKey;
+        return `${key} must be ${i.message}, not ${JSON.stringify(raw[key])}`;
+      })
+      .join("\n"),
+  );
+}
+
+/** Reads and validates the API key from config.E2B_API_KEY or config.OSBOX_KEY_FILE. */
+export function resolveApiKey(config: Config): string {
+  if (config.E2B_API_KEY) return config.E2B_API_KEY;
+  let content: string;
+  try {
+    content = fs.readFileSync(config.OSBOX_KEY_FILE, "utf8");
+  } catch (err) {
+    throw new Error(`missing E2B_API_KEY and could not read ${config.OSBOX_KEY_FILE}: ${(err as Error).message}`);
+  }
+  const parsed = v.safeParse(NonEmpty, content);
+  if (!parsed.success) {
+    throw new Error(`API key in ${config.OSBOX_KEY_FILE} is empty`);
+  }
+  return parsed.output;
+}
+
+export const SlotStateSchema = v.object({
+  id: NonEmpty,
+  host: NonEmpty,
+  slot: SlotNumber,
+  updatedAt: v.number(),
+});
+export type SlotState = v.InferOutput<typeof SlotStateSchema>;
+
+export const LeaseSchema = v.object({
+  pid: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  startedAt: v.number(),
+  nonce: NonEmpty,
+});
+export type Lease = v.InferOutput<typeof LeaseSchema>;
+
+export function slotNameOf(prefix: string, slot: SlotNumber): string {
+  return `${prefix}-${slot}`;
+}
+
+export function parseSlotArg(raw: string | undefined, prefix: string): SlotNumber {
+  if (!raw) return 1;
+  const stripped = raw.startsWith(`${prefix}-`) ? raw.slice(prefix.length + 1) : raw;
+  const parsed = v.safeParse(SlotInput, stripped);
+  if (!parsed.success) {
+    throw new Error(`invalid slot ${JSON.stringify(raw)}: expected 1..32 or ${prefix}-<1..32>`);
+  }
+  return parsed.output;
+}
+
+export type SlotTarget = { kind: "all" } | { kind: "slot"; slot: SlotNumber };
+
+export type CliCommand =
+  | { kind: "up"; slot: SlotNumber }
+  | { kind: "down"; target: SlotTarget }
+  | { kind: "pause"; target: SlotTarget }
+  | { kind: "status" }
+  | { kind: "ssh"; slot: SlotNumber; args: string[] }
+  | { kind: "route"; target: string }
+  | { kind: "rebuild-template" };
+
+export const USAGE =
+  "usage: osbox up [slot] | down [slot|all] | pause [slot|all] | status | ssh [slot] [cmd...] | route <name|wss://...> | rebuild-template";
+
+export function parseCli(argv: readonly string[], prefix: string): CliCommand {
+  const [cmd = "status", ...rest] = argv;
+  switch (cmd) {
+    case "up":
+      return { kind: "up", slot: parseSlotArg(rest[0], prefix) };
+    case "down":
+      return {
+        kind: "down",
+        target: rest[0] === "all" ? { kind: "all" } : { kind: "slot", slot: parseSlotArg(rest[0], prefix) },
+      };
+    case "pause":
+      return {
+        kind: "pause",
+        target: !rest[0] || rest[0] === "all" ? { kind: "all" } : { kind: "slot", slot: parseSlotArg(rest[0], prefix) },
+      };
+    case "status":
+      return { kind: "status" };
+    case "ssh": {
+      const first = rest[0];
+      if (first && (/^\d+$/.test(first) || first.startsWith(`${prefix}-`))) {
+        return { kind: "ssh", slot: parseSlotArg(first, prefix), args: rest.slice(1) };
+      }
+      return { kind: "ssh", slot: 1, args: [...rest] };
+    }
+    case "route": {
+      const target = rest[0];
+      if (!target) throw new Error("route requires a sandbox name or wss:// URL");
+      return { kind: "route", target };
+    }
+    case "rebuild-template":
+      return { kind: "rebuild-template" };
+    default:
+      throw new Error(`unknown command ${JSON.stringify(cmd)}\n${USAGE}`);
+  }
+}
