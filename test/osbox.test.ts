@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { claimPoolSlot } from "../src/proctor-pool.ts";
+import { claimPoolSlot, leaseEnvOf } from "../src/pool.ts";
 import { parseCli, parseConfig, resolveApiKey, slotNameOf } from "../src/schema.ts";
 import {
   listCachedSlots,
@@ -26,11 +26,6 @@ describe("schema & config parsing", () => {
     expect(cfg.OSBOX_HOST_PREFIX).toBe("os-ci");
   });
 
-  test("supports PROCTOR_OPENSCALE_MAX_POOL alias", () => {
-    expect(parseConfig({ PROCTOR_OPENSCALE_MAX_POOL: "6" }).OSBOX_MAX_POOL).toBe(6);
-    expect(parseConfig({ OSBOX_MAX_POOL: "3", PROCTOR_OPENSCALE_MAX_POOL: "6" }).OSBOX_MAX_POOL).toBe(3);
-  });
-
   test("rejects invalid env values with clear error messages", () => {
     expect(() => parseConfig({ OSBOX_MAX_POOL: "0" })).toThrow(/OSBOX_MAX_POOL/);
     expect(() => parseConfig({ OSBOX_MAX_POOL: "abc" })).toThrow(/OSBOX_MAX_POOL/);
@@ -48,10 +43,14 @@ describe("schema & config parsing", () => {
     expect(parseCli(["pause"], "os-ci")).toEqual({ kind: "pause", target: { kind: "all" } });
     expect(parseCli(["ssh", "2", "uptime"], "os-ci")).toEqual({ kind: "ssh", slot: 2, args: ["uptime"] });
     expect(parseCli(["ssh", "uptime"], "os-ci")).toEqual({ kind: "ssh", slot: 1, args: ["uptime"] });
+    expect(parseCli(["lease", "--", "echo", "hi"], "os-ci")).toEqual({ kind: "lease", argv: ["echo", "hi"] });
+    expect(parseCli(["exec", "--", "uname", "-a"], "os-ci")).toEqual({ kind: "exec", argv: ["uname", "-a"] });
     expect(parseCli(["route", "os-ci-1"], "os-ci")).toEqual({ kind: "route", target: "os-ci-1" });
     expect(parseCli(["rebuild-template"], "os-ci")).toEqual({ kind: "rebuild-template" });
 
     expect(() => parseCli(["up", "99"], "os-ci")).toThrow(/invalid slot/);
+    expect(() => parseCli(["lease"], "os-ci")).toThrow(/lease requires/);
+    expect(() => parseCli(["exec", "--"], "os-ci")).toThrow(/exec requires/);
     expect(() => parseCli(["route"], "os-ci")).toThrow(/route requires/);
     expect(() => parseCli(["bogus"], "os-ci")).toThrow(/unknown command/);
   });
@@ -139,10 +138,17 @@ describe("store, leases & pool claiming", () => {
     const c3 = claimPoolSlot(cfg);
     expect(c1.slot).toBe(1);
     expect(c1.dedicated).toBe(true);
+    expect(leaseEnvOf(cfg, c1)).toMatchObject({
+      OSBOX_HOST: "os-ci-1",
+      OSBOX_SLOT: "1",
+      OSBOX_POOL: "os-ci",
+      OSBOX_DEDICATED: "1",
+    });
     expect(c2.slot).toBe(2);
     expect(c2.dedicated).toBe(true);
     expect(c3.slot).toBe(1);
     expect(c3.dedicated).toBe(false);
+    expect(leaseEnvOf(cfg, c3).OSBOX_DEDICATED).toBe("0");
 
     c1.lease?.release();
     const c4 = claimPoolSlot(cfg);

@@ -1,7 +1,6 @@
 // E2B / OpenScale sandbox lifecycle: up, down, pause, status, ssh.
 // Every boundary value is already parsed by schema.ts.
 import { spawnSync } from "node:child_process";
-import os from "node:os";
 import path from "node:path";
 
 import { Sandbox } from "e2b";
@@ -16,7 +15,7 @@ import {
   writeSlotState,
 } from "./store.ts";
 
-const ROLE_TAG = "proctor-os-ci";
+const ROLE_TAG = "osbox";
 const UP_LOCK_TIMEOUT_MS = 120_000;
 
 function applyApiEnv(config: Config): void {
@@ -32,11 +31,11 @@ function sshAnswers(name: string): boolean {
   );
 }
 
-/** Closes any stale proctor SSH mux socket and drops the old host key before a fresh sandbox takes over `name`. */
+/** Closes any configured SSH mux socket and drops the old host key before a fresh sandbox takes over `name`. */
 function resetSshState(config: Config, name: string): void {
-  const uid = typeof process.getuid === "function" ? process.getuid() : 0;
-  const muxPath = path.join(os.tmpdir(), `proctor-${uid}`, "%C");
-  spawnSync("ssh", ["-o", `ControlPath=${muxPath}`, "-O", "exit", name], { stdio: "ignore" });
+  if (config.OSBOX_SSH_MUX_PATH) {
+    spawnSync("ssh", ["-o", `ControlPath=${config.OSBOX_SSH_MUX_PATH}`, "-O", "exit", name], { stdio: "ignore" });
+  }
   spawnSync("ssh-keygen", ["-R", name, "-f", path.join(config.OSBOX_CACHE_DIR, "known_hosts")], {
     stdio: "ignore",
   });

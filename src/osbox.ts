@@ -1,4 +1,5 @@
 import { rebuildTemplate } from "./build-template.ts";
+import { cmdExec, cmdLease } from "./pool.ts";
 import { cmdDown, cmdPause, cmdSsh, cmdStatus, cmdUp } from "./sandbox.ts";
 import { parseCli, parseConfig } from "./schema.ts";
 import { runWsProxy } from "./ws-proxy.ts";
@@ -30,6 +31,10 @@ async function main(): Promise<number> {
         return 0;
       case "ssh":
         return cmdSsh(config, command.slot, command.args);
+      case "lease":
+        return cmdLease(config, command.argv);
+      case "exec":
+        return await cmdExec(config, command.argv);
       case "route":
         runWsProxy(command.target, config.OSBOX_CACHE_DIR);
         return 0;

@@ -46,7 +46,8 @@ const EnvSchema = v.object({
     NonEmpty,
     path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "openscale-box"),
   ),
-  OSBOX_REMOTE_GIT: v.optional(NonEmpty, path.join(os.homedir(), "Developer/summon/proctor/scripts/remote-git")),
+  /** Optional SSH ControlPath pattern to close on sandbox recreate/down (e.g. /tmp/ssh-%C). */
+  OSBOX_SSH_MUX_PATH: v.optional(NonEmpty),
 });
 
 export type Config = v.InferOutput<typeof EnvSchema>;
@@ -57,10 +58,6 @@ export function parseConfig(env: NodeJS.ProcessEnv = process.env): Config {
   for (const key of Object.keys(EnvSchema.entries) as EnvKey[]) {
     const val = env[key];
     if (val) raw[key] = val;
-  }
-  // Support PROCTOR_OPENSCALE_MAX_POOL as an alias when OSBOX_MAX_POOL is unset.
-  if (!raw.OSBOX_MAX_POOL && env.PROCTOR_OPENSCALE_MAX_POOL) {
-    raw.OSBOX_MAX_POOL = env.PROCTOR_OPENSCALE_MAX_POOL;
   }
   const result = v.safeParse(EnvSchema, raw);
   if (result.success) return result.output;
@@ -127,11 +124,17 @@ export type CliCommand =
   | { kind: "pause"; target: SlotTarget }
   | { kind: "status" }
   | { kind: "ssh"; slot: SlotNumber; args: string[] }
+  | { kind: "lease"; argv: string[] }
+  | { kind: "exec"; argv: string[] }
   | { kind: "route"; target: string }
   | { kind: "rebuild-template" };
 
 export const USAGE =
-  "usage: osbox up [slot] | down [slot|all] | pause [slot|all] | status | ssh [slot] [cmd...] | route <name|wss://...> | rebuild-template";
+  "usage: osbox up [slot] | down [slot|all] | pause [slot|all] | status | ssh [slot] [cmd...] | lease [--] <cmd...> | exec [--] <remote-cmd...> | route <name|wss://...> | rebuild-template";
+
+function stripLeadingDashes(args: readonly string[]): string[] {
+  return args[0] === "--" ? args.slice(1) : [...args];
+}
 
 export function parseCli(argv: readonly string[], prefix: string): CliCommand {
   const [cmd = "status", ...rest] = argv;
@@ -156,6 +159,16 @@ export function parseCli(argv: readonly string[], prefix: string): CliCommand {
         return { kind: "ssh", slot: parseSlotArg(first, prefix), args: rest.slice(1) };
       }
       return { kind: "ssh", slot: 1, args: [...rest] };
+    }
+    case "lease": {
+      const cmdArgv = stripLeadingDashes(rest);
+      if (cmdArgv.length === 0) throw new Error("lease requires a command: osbox lease -- <cmd...>");
+      return { kind: "lease", argv: cmdArgv };
+    }
+    case "exec": {
+      const cmdArgv = stripLeadingDashes(rest);
+      if (cmdArgv.length === 0) throw new Error("exec requires a remote command: osbox exec -- <remote-cmd...>");
+      return { kind: "exec", argv: cmdArgv };
     }
     case "route": {
       const target = rest[0];

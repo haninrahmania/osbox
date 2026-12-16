@@ -2,15 +2,14 @@
   "name": "osbox",
   "version": "0.1.0",
   "private": true,
-  "description": "Pooled, auto-sleeping SSH devboxes and proctor remote runner on E2B-compatible sandboxes (OpenScale, E2B).",
+  "description": "Pooled, auto-sleeping SSH devboxes on E2B-compatible sandboxes (OpenScale, E2B).",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.18"
   },
   "bin": {
-    "osbox": "./bin/osbox",
-    "proctor-openscale": "./bin/proctor-openscale"
+    "osbox": "./bin/osbox"
   },
   "scripts": {
     "test": "bun test",

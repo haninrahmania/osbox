@@ -1,6 +1,0 @@
-#!/bin/sh
-# proctor-openscale — pooled PROCTOR_REMOTE runner backed by osbox.
-set -eu
-ROOT="$(cd "$(dirname "$(readlink "$0" 2>/dev/null || echo "$0")")/.." && pwd)"
-export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${TMPDIR:-/tmp}/node-compile-cache}"
-exec node "$ROOT/src/proctor-pool.ts" "$@"
