@@ -14,7 +14,7 @@ ssh osbox-1                   # or just ssh in; a paused box resumes on connect
 Needs Node 22.18 or newer (osbox runs its TypeScript directly) and [Bun](https://bun.sh) for the install.
 
 ```sh
-git clone <repo-url> osbox && cd osbox
+git clone https://github.com/valuin/osbox && cd osbox
 bun install
 ln -s "$PWD/bin/osbox" ~/.local/bin/osbox
 ```
