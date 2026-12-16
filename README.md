@@ -23,7 +23,7 @@ Get an API key from your provider's dashboard and put it in `E2B_API_KEY` or in 
 
 ## Setup
 
-1. Build the sandbox template on your provider once. It's Ubuntu 24.04 with Node 24, Bun, Playwright's Chromium, `sshd` and `websocat`, sized at 8 vCPU and 16 GB. Your SSH public key goes in at build time, from `OSBOX_SSH_PUBKEY` or `~/.ssh/osbox.pub`.
+1. Build the sandbox template on your provider once. It's Ubuntu 24.04 with Node 24, Bun, the `en_US.UTF-8` locale, Chromium for each Playwright build in `OSBOX_PLAYWRIGHT`, `sshd` and `websocat`, sized at 8 vCPU and 16 GB. Your SSH public key goes in at build time, from `OSBOX_SSH_PUBKEY` or `~/.ssh/osbox.pub`.
 
    ```sh
    ssh-keygen -t ed25519 -N '' -f ~/.ssh/osbox   # if you don't have one yet
@@ -94,6 +94,7 @@ When all `OSBOX_MAX_POOL` slots are held, a new lease doesn't wait. It shares sl
 | `OSBOX_MAX_POOL` | `4` (1 to 32) |
 | `OSBOX_IDLE_MS` | `300000` (5 min before a box pauses) |
 | `OSBOX_CACHE_DIR` | `~/.cache/osbox` |
+| `OSBOX_PLAYWRIGHT` | `playwright@1.65.0`. Comma-separated npm specs whose Chromium the template installs, e.g. `playwright@1.65.0,flashwright@1.64.1-flashwright.12` |
 | `OSBOX_SSH_PUBKEY` | `~/.ssh/osbox.pub`, baked into the template by `rebuild-template` |
 | `OSBOX_SSH_MUX_PATH` | unset. Set it to your SSH `ControlPath` so osbox closes stale shared connections when a box is recreated |
 

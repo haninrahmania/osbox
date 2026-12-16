@@ -24,6 +24,12 @@ describe("schema & config parsing", () => {
     expect(cfg.OSBOX_IDLE_MS).toBe(300_000);
     expect(cfg.OSBOX_MAX_POOL).toBe(4);
     expect(cfg.OSBOX_HOST_PREFIX).toBe("osbox");
+    expect(cfg.OSBOX_PLAYWRIGHT).toEqual(["playwright@1.65.0"]);
+  });
+
+  test("parses OSBOX_PLAYWRIGHT as a list of npm specs", () => {
+    const cfg = parseConfig({ OSBOX_PLAYWRIGHT: "playwright@1.65.0, flashwright@1.64.1-flashwright.12" });
+    expect(cfg.OSBOX_PLAYWRIGHT).toEqual(["playwright@1.65.0", "flashwright@1.64.1-flashwright.12"]);
   });
 
   test("rejects invalid env values with clear error messages", () => {
@@ -31,6 +37,8 @@ describe("schema & config parsing", () => {
     expect(() => parseConfig({ OSBOX_MAX_POOL: "abc" })).toThrow(/OSBOX_MAX_POOL/);
     expect(() => parseConfig({ OSBOX_HOST_PREFIX: "BAD_PREFIX" })).toThrow(/OSBOX_HOST_PREFIX/);
     expect(() => parseConfig({ OSBOX_IDLE_MS: "1000" })).toThrow(/OSBOX_IDLE_MS/);
+    expect(() => parseConfig({ OSBOX_PLAYWRIGHT: "playwright; rm -rf /" })).toThrow(/OSBOX_PLAYWRIGHT/);
+    expect(() => parseConfig({ OSBOX_PLAYWRIGHT: " , " })).toThrow(/OSBOX_PLAYWRIGHT/);
   });
 
   test("parses CLI commands into a discriminated union", () => {
