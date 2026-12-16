@@ -75,14 +75,16 @@ export function cmdLease(config: Config, argv: string[]): number {
   }
 }
 
-/** Claims a pool slot, wakes/creates it, runs `argv` remotely over SSH, and releases the lease. */
+const shq = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`;
+
+/** Claims a pool slot, wakes/creates it, runs `argv` remotely over SSH (preserving argv boundaries), and releases the lease. */
 export async function cmdExec(config: Config, argv: string[]): Promise<number> {
   const claimed = claimPoolSlot(config);
   const release = () => claimed.lease?.release();
   const detach = attachReleaseSignals(release);
   try {
     await cmdUp(config, claimed.slot);
-    return cmdSsh(config, claimed.slot, argv);
+    return cmdSsh(config, claimed.slot, [argv.map(shq).join(" ")]);
   } finally {
     detach();
     release();
