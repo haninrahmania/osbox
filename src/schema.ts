@@ -48,6 +48,19 @@ const EnvSchema = v.object({
   ),
   /** Public key baked into the template's authorized_keys by `rebuild-template`. */
   OSBOX_SSH_PUBKEY: v.optional(NonEmpty, path.join(os.homedir(), ".ssh/osbox.pub")),
+  /**
+   * Comma-separated npm specs whose Chromium `rebuild-template` installs, one per Playwright build
+   * the template must run (a fork like flashwright pins its own Chromium revision).
+   */
+  OSBOX_PLAYWRIGHT: v.optional(
+    v.pipe(
+      v.string(),
+      v.transform((s) => s.split(",").map((p) => p.trim()).filter(Boolean)),
+      v.minLength(1, "at least one npm spec"),
+      v.everyItem((p) => /^@?[a-z0-9][\w./-]*@[\w.+-]+$/.test(p), "npm specs like playwright@1.65.0"),
+    ),
+    "playwright@1.65.0",
+  ),
   /** Optional SSH ControlPath pattern to close on sandbox recreate/down (e.g. /tmp/ssh-%C). */
   OSBOX_SSH_MUX_PATH: v.optional(NonEmpty),
 });
